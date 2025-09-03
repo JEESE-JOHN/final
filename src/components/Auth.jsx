@@ -1,23 +1,24 @@
-import { useState } from 'react'
-import { useAuth } from '../firebase/useAuth'
+import { useState } from 'react';
+import { useAuth } from '../firebase/useAuth';
+import { updateProfile } from 'firebase/auth';
 
 function Auth({ onAuthSuccess }) {
-  const [isLogin, setIsLogin] = useState(true)
-  const [error, setError] = useState('')
-  const [loading, setLoading] = useState(false)
-  const { login, signup } = useAuth()
+  const [isLogin, setIsLogin] = useState(true);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+  const { login, signup } = useAuth();
   const [formData, setFormData] = useState({
     email: '',
     password: '',
     confirmPassword: '',
     name: ''
-  })
+  });
   const [passwordStrength, setPasswordStrength] = useState({
     length: false,
     number: false,
     lowercase: false,
     uppercase: false
-  })
+  });
 
   const validatePassword = (password) => {
     const errors = [];
@@ -37,9 +38,9 @@ function Auth({ onAuthSuccess }) {
   };
 
   const handleSubmit = async (e) => {
-    e.preventDefault()
-    setError('')
-    setLoading(true)
+    e.preventDefault();
+    setError('');
+    setLoading(true);
 
     try {
       // Password validation
@@ -49,18 +50,24 @@ function Auth({ onAuthSuccess }) {
       }
 
       if (isLogin) {
-        await login(formData.email, formData.password)
+        await login(formData.email, formData.password);
       } else {
         if (formData.password !== formData.confirmPassword) {
-          throw new Error('Passwords do not match')
+          throw new Error('Passwords do not match');
         }
-        await signup(formData.email, formData.password)
+        const userCredential = await signup(formData.email, formData.password);
+        // Update user profile with name
+        if (userCredential.user && formData.name) {
+          await updateProfile(userCredential.user, {
+            displayName: formData.name
+          });
+        }
       }
-      onAuthSuccess()
+      onAuthSuccess();
     } catch (error) {
-      setError(error.message)
+      setError(error.message);
     } finally {
-      setLoading(false)
+      setLoading(false);
     }
   }
 
@@ -69,7 +76,7 @@ function Auth({ onAuthSuccess }) {
     setFormData({
       ...formData,
       [name]: value
-    })
+    });
 
     // Update password strength indicators in real-time
     if (name === 'password') {
@@ -78,7 +85,7 @@ function Auth({ onAuthSuccess }) {
         number: /\d/.test(value),
         lowercase: /[a-z]/.test(value),
         uppercase: /[A-Z]/.test(value)
-      })
+      });
     }
   }
 
@@ -175,7 +182,7 @@ function Auth({ onAuthSuccess }) {
         </p>
       </div>
     </div>
-  )
+  );
 }
 
-export default Auth
+export default Auth;
