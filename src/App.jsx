@@ -1,13 +1,40 @@
 import { useState } from 'react'
 import './App.css'
+import Auth from './components/Auth'
+import { useAuth } from './firebase/useAuth'
 
 function App() {
   const [activeTab, setActiveTab] = useState('home')
+  const { user, loading, logout } = useAuth()
+
+  const handleLogout = async () => {
+    try {
+      await logout()
+    } catch (error) {
+      console.error('Error logging out:', error)
+    }
+  }
+
+  if (loading) {
+    return <div className="loading">Loading...</div>
+  }
+
+  if (!user) {
+    return <Auth onAuthSuccess={() => {}} />
+  }
 
   return (
     <div className="app">
       <header className="header">
-        <h1 className="logo">LO&FO</h1>
+        <div className="header-top">
+          <h1 className="logo">LO&FO</h1>
+          <div className="user-section">
+            <span className="user-name">{user.name}</span>
+            <button className="logout-btn" onClick={handleLogout}>
+              Logout
+            </button>
+          </div>
+        </div>
         <nav className="nav">
           <button 
             className={`nav-btn ${activeTab === 'home' ? 'active' : ''}`}
