@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { FaFacebook, FaTwitter, FaInstagram, FaLinkedin } from 'react-icons/fa';
 
 export function Footer() {
   const currentYear = new Date().getFullYear();
@@ -29,8 +30,8 @@ export function Footer() {
           <h3>Contact Us</h3>
           <ul>
             <li>Email: support@lofo.org</li>
-            <li>Phone: 1-800-FIND-NOW</li>
-            <li>Address: 123 Hope Street, City, Country</li>
+            <li>Phone: +91 7736187644</li>
+            <li>Address: Thrissur, Kerala, India</li>
           </ul>
         </div>
 
@@ -48,16 +49,16 @@ export function Footer() {
       <div className="footer-bottom">
         <div className="social-links">
           <a href="https://facebook.com" target="_blank" rel="noopener noreferrer" className="social-link">
-            Facebook
+            <FaFacebook className="social-icon" />
           </a>
           <a href="https://twitter.com" target="_blank" rel="noopener noreferrer" className="social-link">
-            Twitter
+            <FaTwitter className="social-icon" />
           </a>
           <a href="https://instagram.com" target="_blank" rel="noopener noreferrer" className="social-link">
-            Instagram
+            <FaInstagram className="social-icon" />
           </a>
           <a href="https://linkedin.com" target="_blank" rel="noopener noreferrer" className="social-link">
-            LinkedIn
+            <FaLinkedin className="social-icon" />
           </a>
         </div>
         <p className="copyright">
