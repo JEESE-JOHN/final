@@ -6,6 +6,7 @@ import { HomePage } from './pages/HomePage'
 import { ReportMissingPage } from './pages/ReportMissingPage'
 import { ReportFoundPage } from './pages/ReportFoundPage'
 import { MatchesPage } from './pages/MatchesPage'
+import { ProfilePage } from './pages/ProfilePage'
 import { Footer } from './components/Footer'
 
 function App() {
@@ -64,9 +65,11 @@ function App() {
               <button className="logout-btn" onClick={handleLogout}>
                 Logout
               </button>
-              <div className="profile-icon">
-                {user.displayName ? user.displayName[0].toUpperCase() : user.email[0].toUpperCase()}
-              </div>
+              <Link to="/profile" className="profile-icon-link">
+                <div className="profile-icon">
+                  {user.displayName ? user.displayName[0].toUpperCase() : user.email[0].toUpperCase()}
+                </div>
+              </Link>
             </div>
           </div>
         </header>
@@ -78,6 +81,7 @@ function App() {
             <Route path="/report-missing" element={<ReportMissingPage />} />
             <Route path="/report-found" element={<ReportFoundPage />} />
             <Route path="/matches" element={<MatchesPage />} />
+            <Route path="/profile" element={<ProfilePage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
           </div>

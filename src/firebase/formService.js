@@ -29,14 +29,25 @@ export const FormService = {
         throw new Error('Validation failed: ' + errors.join(', '));
       }
 
+      if (!auth.currentUser) {
+        throw new Error('User must be authenticated to submit a report');
+      }
+
       const docRef = await addDoc(collection(db, MISSING_PERSONS), {
         ...formattedData,
         status: 'active',
-        reportedBy: auth.currentUser.uid
+        reportedBy: auth.currentUser.uid,
+        createdAt: new Date().toISOString()
       });
+
+      if (!docRef?.id) {
+        throw new Error('Failed to create report');
+      }
+
       return docRef.id;
     } catch (error) {
-      throw new Error('Error reporting missing person: ' + error.message);
+      console.error('FormService error:', error);
+      throw new Error('Error reporting missing person: ' + (error.message || 'Unknown error'));
     }
   },
 
