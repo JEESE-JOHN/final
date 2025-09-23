@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { FormService } from '../firebase/formService'
+import { uploadImage } from '../firebase/uploadImage'
 
 export function ReportFoundForm() {
   const [loading, setLoading] = useState(false)
@@ -11,14 +12,31 @@ export function ReportFoundForm() {
     currentStatus: '',
     foundDate: '',
     currentLocation: '',
-    additionalInfo: ''
+    additionalInfo: '',
+    image: null
   })
+  const [imagePreview, setImagePreview] = useState(null)
 
   const handleChange = (e) => {
-    setFormData({
-      ...formData,
-      [e.target.name]: e.target.value
-    })
+    if (e.target.type === 'file') {
+      const file = e.target.files[0]
+      if (file) {
+        setFormData({
+          ...formData,
+          image: file
+        })
+        const reader = new FileReader()
+        reader.onloadend = () => {
+          setImagePreview(reader.result)
+        }
+        reader.readAsDataURL(file)
+      }
+    } else {
+      setFormData({
+        ...formData,
+        [e.target.name]: e.target.value
+      })
+    }
   }
 
   const handleSubmit = async (e) => {
@@ -28,7 +46,18 @@ export function ReportFoundForm() {
     setSuccess(false)
 
     try {
-      await FormService.reportFoundPerson(formData)
+      let imageUrl = null
+      if (formData.image) {
+        imageUrl = await uploadImage(formData.image, 'found-persons')
+      }
+
+      const dataToSubmit = {
+        ...formData,
+        image: imageUrl
+      }
+      delete dataToSubmit.imageFile
+
+      await FormService.reportFoundPerson(dataToSubmit)
       setSuccess(true)
       setFormData({
         locationFound: '',
@@ -36,8 +65,10 @@ export function ReportFoundForm() {
         currentStatus: '',
         foundDate: '',
         currentLocation: '',
-        additionalInfo: ''
+        additionalInfo: '',
+        image: null
       })
+      setImagePreview(null)
     } catch (error) {
       setError(error.message)
     } finally {
@@ -118,6 +149,22 @@ export function ReportFoundForm() {
             onChange={handleChange}
             placeholder="Enter any additional information"
           ></textarea>
+        </div>
+        <div className="form-group">
+          <label htmlFor="image">Person's Photo</label>
+          <input
+            type="file"
+            id="image"
+            name="image"
+            accept="image/*"
+            onChange={handleChange}
+            className="file-input"
+          />
+          {imagePreview && (
+            <div className="image-preview">
+              <img src={imagePreview} alt="Preview" style={{ maxWidth: '200px', marginTop: '10px' }} />
+            </div>
+          )}
         </div>
         <button type="submit" className="submit-btn" disabled={loading}>
           {loading ? 'Submitting...' : 'Submit Report'}

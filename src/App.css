@@ -1,11 +1,15 @@
 :root {
-  --primary-color: #2563eb;
-  --secondary-color: #1e40af;
-  --background-color: #f0f9ff;
-  --text-color: #1e293b;
-  --error-color: #dc2626;
-  --success-color: #059669;
+  --primary-color: #00a86b;
+  --secondary-color: #004d31;
+  --background-color: #ffffff;
+  --text-color: #000000;
+  --error-color: #ff0000;
+  --success-color: #00a86b;
+  --accent-color: #ff0000;
+  --white: #ffffff;
+  --black: #000000;
   --header-height: 70px;
+  --border-color: #e0e0e0;
 }
 
 * {
@@ -129,16 +133,15 @@ body {
 }
 
 .header {
-  background: linear-gradient(135deg, var(--primary-color), var(--secondary-color));
-  color: white;
+  background: var(--black);
+  color: var(--white);
   padding: 0 2rem;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
   position: sticky;
   top: 0;
   z-index: 1000;
   transition: all 0.3s ease;
   height: var(--header-height);
-  backdrop-filter: blur(10px);
 }
 
 .header.sticky {
@@ -158,18 +161,33 @@ body {
 
 .logo-link {
   text-decoration: none;
-  color: white;
-  transition: opacity 0.3s ease;
-}
-
-.logo-link:hover {
-  opacity: 0.9;
+  position: relative;
+  display: inline-block;
+  padding: 0.5rem;
+  background: transparent;
 }
 
 .logo {
   font-size: 1.8rem;
   font-weight: 700;
   white-space: nowrap;
+  position: relative;
+  background: linear-gradient(180deg, 
+    white 0%,
+    white 50%,
+    var(--primary-color) 50%,
+    var(--primary-color) 100%
+  );
+  background-size: 100% 200%;
+  background-position: 0 0;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  transition: background-position 1s ease-in-out;
+}
+
+.logo-link:hover .logo {
+  background-position: 0 -100%;
 }
 
 .nav {
@@ -219,15 +237,36 @@ body {
 .logout-btn {
   background: rgba(255, 255, 255, 0.1);
   color: white;
-  border: 1px solid rgba(255, 255, 255, 0.2);
+  border: none;
   padding: 0.5rem 1rem;
   border-radius: 0.5rem;
   cursor: pointer;
   transition: all 0.3s ease;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+  position: relative;
+  overflow: hidden;
+  z-index: 1;
+}
+
+.logout-btn::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -100%;
+  width: 100%;
+  height: 100%;
+  background: var(--primary-color);
+  transition: all 0.4s ease;
+  z-index: -1;
+}
+
+.logout-btn:hover::before {
+  left: 0;
 }
 
 .logout-btn:hover {
-  background: rgba(255, 255, 255, 0.2);
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+  transform: translateX(5px);
 }
 
 .nav {
@@ -237,25 +276,44 @@ body {
 }
 
 .nav-link {
-  color: white;
+  color: var(--white);
   text-decoration: none;
   padding: 0.4rem 1rem;
   border-radius: 0.4rem;
   transition: all 0.3s ease;
   font-weight: 500;
   font-size: 0.95rem;
-  opacity: 0.9;
+  background: transparent;
+  position: relative;
+  overflow: hidden;
+  z-index: 1;
+}
+
+.nav-link::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -100%;
+  width: 100%;
+  height: 100%;
+  background: var(--primary-color);
+  transition: all 0.4s ease;
+  z-index: -1;
+}
+
+.nav-link:hover::before {
+  left: 0;
 }
 
 .nav-link:hover {
-  background: rgba(255, 255, 255, 0.1);
-  opacity: 1;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+  transform: translateX(5px);
 }
 
 .nav-link.active {
-  background: rgba(255, 255, 255, 0.2);
+  background: var(--primary-color);
   font-weight: 600;
-  opacity: 1;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
 }
 
 .nav {
@@ -501,13 +559,12 @@ body {
   max-width: 600px;
   margin: 0 auto;
   padding: 2rem;
-  background: rgba(255, 255, 255, 0.9);
+  background: var(--white);
   border-radius: 1.5rem;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1);
   position: relative;
   overflow: hidden;
-  backdrop-filter: blur(10px);
-  border: 1px solid rgba(255, 255, 255, 0.5);
+  border: 2px solid var(--primary-color);
 }
 
 .form-section::before {
@@ -589,7 +646,7 @@ body {
   width: 100%;
   padding: 1rem;
   background-color: var(--primary-color);
-  color: white;
+  color: var(--white);
   border: none;
   border-radius: 0.5rem;
   font-size: 1rem;
@@ -598,6 +655,30 @@ body {
   transition: all 0.3s ease;
   position: relative;
   min-width: 150px;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+  overflow: hidden;
+  z-index: 1;
+}
+
+.submit-btn::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -100%;
+  width: 100%;
+  height: 100%;
+  background: var(--secondary-color);
+  transition: all 0.4s ease;
+  z-index: -1;
+}
+
+.submit-btn:hover::before {
+  left: 0;
+}
+
+.submit-btn:hover {
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+  transform: translateX(5px);
 }
 
 .submit-btn .button-text {
@@ -705,7 +786,18 @@ body {
   align-items: center;
   justify-content: center;
   padding: 1rem;
-  background: linear-gradient(135deg, var(--primary-color), var(--secondary-color));
+  background: var(--black);
+  position: relative;
+}
+
+.auth-container::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: var(--primary-color);
 }
 
 .auth-box {
@@ -740,8 +832,15 @@ body {
   font-size: 1rem;
   font-weight: 600;
   cursor: pointer;
-  transition: background-color 0.3s;
+  transition: all 0.3s ease;
   margin-top: 1rem;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+}
+
+.auth-button:hover {
+  background-color: var(--secondary-color);
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+  transform: translateY(-1px);
 }
 
 .auth-button:hover {
@@ -785,10 +884,11 @@ body {
 }
 
 .footer {
-  background: linear-gradient(135deg, var(--primary-color), var(--secondary-color));
-  color: white;
+  background: var(--black);
+  color: var(--white);
   padding: 4rem 2rem 2rem;
   margin-top: auto;
+  border-top: 4px solid var(--primary-color);
 }
 
 .footer-content {
@@ -916,4 +1016,32 @@ body {
     flex-wrap: wrap;
     gap: 1rem;
   }
+}
+
+.file-input {
+  width: 100%;
+  padding: 0.75rem;
+  margin-bottom: 0.5rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.5rem;
+  font-size: 1rem;
+  background-color: white;
+}
+
+.image-preview {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  margin: 1rem 0;
+  padding: 0.5rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.5rem;
+  background-color: #f8f8f8;
+}
+
+.image-preview img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 0.5rem;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
 }

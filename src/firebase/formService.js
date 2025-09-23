@@ -7,7 +7,8 @@ import {
   doc,
   updateDoc
 } from 'firebase/firestore';
-import { db, auth } from './config';
+import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
+import { db, auth, storage } from './config';
 import { 
   validateMissingPersonData, 
   validateFoundPersonData,
