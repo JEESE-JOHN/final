@@ -1,17 +1,196 @@
+import { useState, useEffect, useCallback } from 'react';
+import '../styles/loading.css';
+import '../styles/MatchesPage.css';
+
+const MATCHES_PER_PAGE = 5;
+const API_URL = 'http://localhost:3000';
+
 export function MatchesPage() {
+  const [matches, setMatches] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [initialLoading, setInitialLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [lastDoc, setLastDoc] = useState(null);
+  const [hasMore, setHasMore] = useState(true);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [loadingMore, setLoadingMore] = useState(false);
+
+  const loadMatches = useCallback(async (isInitial = false) => {
+    try {
+      if (isInitial) {
+        setInitialLoading(true);
+      } else {
+        setLoadingMore(true);
+      }
+
+      const response = await fetch(`${API_URL}/api/matches?page=${currentPage}&pageSize=${MATCHES_PER_PAGE}`);
+      
+      if (!response.ok) {
+        throw new Error('Failed to fetch matches');
+      }
+
+      const data = await response.json();
+      // Add server URL to image paths
+      const matches = data.matches.map(match => ({
+        ...match,
+        missingPerson: {
+          ...match.missingPerson,
+          image: match.missingPerson.image ? `${API_URL}/${match.missingPerson.image}` : null
+        },
+        foundPerson: {
+          ...match.foundPerson,
+          image: match.foundPerson.image ? `${API_URL}/${match.foundPerson.image}` : null
+        }
+      }));
+
+      const result = {
+        matches,
+        total: data.total,
+        hasMore: data.hasMore
+      };
+
+      if (isInitial) {
+        setMatches(result.matches);
+      } else {
+        setMatches(prev => [...prev, ...result.matches]);
+      }
+
+      setHasMore(result.hasMore);
+      setTotal(result.total);
+    } catch (error) {
+      setError(error.message);
+    } finally {
+      if (isInitial) {
+        setInitialLoading(false);
+        setLoading(false);
+      } else {
+        setLoadingMore(false);
+      }
+    }
+  }, [currentPage]);
+
+  const loadMore = useCallback(() => {
+    if (!hasMore || loadingMore) return;
+    setCurrentPage(prev => prev + 1);
+  }, [hasMore, loadingMore]);
+
+  useEffect(() => {
+    loadMatches(true);
+  }, []);
+
+  useEffect(() => {
+    if (!initialLoading && currentPage > 1) {
+      loadMatches(false);
+    }
+  }, [currentPage, initialLoading, loadMatches]);
+
+  const formatDate = (dateString) => {
+    return new Date(dateString).toLocaleDateString('en-US', {
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric'
+    });
+  };
+
+  const formatSimilarity = (similarity) => {
+    return similarity + '%';
+  };
+
+  if (initialLoading) {
+    return (
+      <div className="loading">
+        <div className="loading-content">
+          <div className="loading-spinner"></div>
+          <p>Loading potential matches...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return <div className="error-message">{error}</div>;
+  }
+
   return (
     <div className="matches-section">
       <h2>Potential Matches</h2>
-      <div className="matches-grid">
-        <div className="match-card">
-          <div className="match-info">
-            <h3>John Doe</h3>
-            <p>Missing since: Sept 1, 2025</p>
-            <p>Match confidence: 89%</p>
-          </div>
+      {total > 0 && (
+        <div className="matches-summary">
+          Showing {matches.length} out of {total} potential matches
         </div>
-        {/* Add more match cards as needed */}
-      </div>
+      )}
+      {matches.length === 0 ? (
+        <p className="no-matches">No potential matches found.</p>
+      ) : (
+        <>
+          <div className="matches-list">
+            {matches.map(match => (
+              <div key={match.id} className="match-card">
+                <div className="match-info">
+                  <div className="match-details">
+                    <h3>Missing Person Details</h3>
+                    <p>Name: {match.missingPerson.fullName}</p>
+                    <p>Age: {match.missingPerson.age}</p>
+                    <p>Last Seen: {formatDate(match.missingPerson.lastSeenDate)}</p>
+                    <p>Location: {match.missingPerson.lastSeenLocation}</p>
+                  </div>
+                  <div className="match-details">
+                    <h3>Found Person Details</h3>
+                    <p>Found Date: {formatDate(match.foundPerson.foundDate)}</p>
+                    <p>Location: {match.foundPerson.locationFound}</p>
+                    <p>Current Status: {match.foundPerson.currentStatus}</p>
+                  </div>
+                  <div className="match-confidence">
+                    <p className="confidence-score">
+                      Match Confidence: {formatSimilarity(match.similarity)}
+                    </p>
+                    <p className="match-date">
+                      Match found on: {formatDate(match.createdAt)}
+                    </p>
+                  </div>
+                </div>
+                <div className="match-images">
+                  <div className="person-image">
+                    <h4>Missing Person</h4>
+                    {match.missingPerson.image ? (
+                      <img src={match.missingPerson.image} alt="Missing person" />
+                    ) : (
+                      <div className="no-image">No image available</div>
+                    )}
+                  </div>
+                  <div className="person-image">
+                    <h4>Found Person</h4>
+                    {match.foundPerson.image ? (
+                      <img src={match.foundPerson.image} alt="Found person" />
+                    ) : (
+                      <div className="no-image">No image available</div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+          {hasMore && (
+            <div className="load-more">
+              <button
+                className="load-more-btn"
+                onClick={loadMore}
+                disabled={loadingMore}
+              >
+                {loadingMore ? (
+                  <>
+                    <span className="loading-spinner small"></span>
+                    Loading more...
+                  </>
+                ) : (
+                  'Load More Matches'
+                )}
+              </button>
+            </div>
+          )}
+        </>
+      )}
     </div>
   );
 }

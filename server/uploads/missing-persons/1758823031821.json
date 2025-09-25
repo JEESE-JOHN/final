@@ -1,0 +1,14 @@
+{
+  "id": "1758823031821",
+  "fullName": "John Doe",
+  "age": "21",
+  "lastSeenLocation": "Thrissur, Kerala",
+  "description": "wearing black pant and red shirt",
+  "contactInfo": "7738456711",
+  "lastSeenDate": "2025-03-21",
+  "image": "http://localhost:3000/uploads/1758823031799-images (1).jpeg",
+  "userId": "FLup7JX0tZMQ4n1qc1HfhOzDsDh1",
+  "reportedAt": "2025-09-25T17:57:11.809Z",
+  "createdAt": "2025-09-25T17:57:11.821Z",
+  "status": "active"
+}

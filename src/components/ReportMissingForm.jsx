@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { FormService } from '../firebase/formService'
-import { uploadImage } from '../firebase/uploadImage'
+import { api } from '../services/api'
+import { useAuth } from '../firebase/useAuth'
 
 export function ReportMissingForm() {
   const [loading, setLoading] = useState(false)
@@ -39,6 +39,8 @@ export function ReportMissingForm() {
     }
   }
 
+  const { user } = useAuth();
+  
   const handleSubmit = async (e) => {
     e.preventDefault()
     setLoading(true)
@@ -48,16 +50,27 @@ export function ReportMissingForm() {
     try {
       let imageUrl = null
       if (formData.image) {
-        imageUrl = await uploadImage(formData.image, 'missing-persons')
+        try {
+          console.log('Starting image upload...');
+          imageUrl = await api.uploadImage(formData.image, 'missing-persons');
+          console.log('Image uploaded successfully:', imageUrl);
+        } catch (uploadError) {
+          console.error('Image upload error:', uploadError);
+          setError('Failed to upload image: ' + uploadError.message);
+          setLoading(false);
+          return;
+        }
       }
 
       const dataToSubmit = {
         ...formData,
-        image: imageUrl
+        image: imageUrl,
+        userId: user.uid,
+        reportedAt: new Date().toISOString()
       }
       delete dataToSubmit.imageFile
 
-      await FormService.reportMissingPerson(dataToSubmit)
+      await api.submitMissingPersonReport(dataToSubmit)
       setSuccess(true)
       setFormData({
         fullName: '',
@@ -168,9 +181,13 @@ export function ReportMissingForm() {
             </div>
           )}
         </div>
-        <button type="submit" className="submit-btn" disabled={loading}>
-          {loading ? 'Submitting...' : 'Submit Report'}
-        </button>
+        <button type="submit" className="submit-btn" disabled={loading || success}>
+  {loading
+    ? 'Submitting...'
+    : success
+    ? 'Submitted ✅'
+    : 'Submit Report'}
+</button>
       </form>
     </div>
   )

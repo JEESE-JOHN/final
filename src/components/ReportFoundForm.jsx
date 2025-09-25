@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { FormService } from '../firebase/formService'
-import { uploadImage } from '../firebase/uploadImage'
+import { api } from '../services/api'
+import { useAuth } from '../firebase/useAuth'
 
 export function ReportFoundForm() {
   const [loading, setLoading] = useState(false)
@@ -39,6 +39,8 @@ export function ReportFoundForm() {
     }
   }
 
+  const { user } = useAuth();
+
   const handleSubmit = async (e) => {
     e.preventDefault()
     setLoading(true)
@@ -48,16 +50,18 @@ export function ReportFoundForm() {
     try {
       let imageUrl = null
       if (formData.image) {
-        imageUrl = await uploadImage(formData.image, 'found-persons')
+        imageUrl = await api.uploadImage(formData.image, 'found-persons')
       }
 
       const dataToSubmit = {
         ...formData,
-        image: imageUrl
+        image: imageUrl,
+        userId: user.uid,
+        reportedAt: new Date().toISOString()
       }
       delete dataToSubmit.imageFile
 
-      await FormService.reportFoundPerson(dataToSubmit)
+      await api.submitFoundPersonReport(dataToSubmit)
       setSuccess(true)
       setFormData({
         locationFound: '',
