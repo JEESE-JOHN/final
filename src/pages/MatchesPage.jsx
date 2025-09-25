@@ -36,11 +36,11 @@ export function MatchesPage() {
         ...match,
         missingPerson: {
           ...match.missingPerson,
-          image: match.missingPerson.image ? `${API_URL}/${match.missingPerson.image}` : null
+          image: match.missingPerson.image ? `${API_URL}${match.missingPerson.image}` : null
         },
         foundPerson: {
           ...match.foundPerson,
-          image: match.foundPerson.image ? `${API_URL}/${match.foundPerson.image}` : null
+          image: match.foundPerson.image ? `${API_URL}${match.foundPerson.image}` : null
         }
       }));
 
@@ -130,16 +130,56 @@ export function MatchesPage() {
                 <div className="match-info">
                   <div className="match-details">
                     <h3>Missing Person Details</h3>
-                    <p>Name: {match.missingPerson.fullName}</p>
-                    <p>Age: {match.missingPerson.age}</p>
-                    <p>Last Seen: {formatDate(match.missingPerson.lastSeenDate)}</p>
-                    <p>Location: {match.missingPerson.lastSeenLocation}</p>
+                    <div className="person-details-container">
+                      <div className="person-image">
+                        {match.missingPerson.image ? (
+                          <img 
+                            src={match.missingPerson.image} 
+                            alt="Missing person" 
+                            onError={(e) => {
+                              e.target.onerror = null;
+                              e.target.src = 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgZmlsbC1ydWxlPSJldmVub2RkIiBjbGlwLXJ1bGU9ImV2ZW5vZGQiPjxwYXRoIGQ9Ik0yNCAxMmMwIDYuNjI3LTUuMzczIDEyLTEyIDEycy0xMi01LjM3My0xMi0xMiA1LjM3My0xMiAxMi0xMiAxMiA1LjM3MyAxMiAxMnptLTE4LjAwNS0xLjU2OGw1LjAwNS0uMDAxIDEuMDAxLTIuOTEtMS4wMDEtMy4wMjEtNC45OTktLjAwMy0xIDIuOTY3IDEuOTk0IDIuOTY4em0xMi4wMDQtLjAwMmw1LS4wMDEgMS0yLjg4Ny0xLTMuMDQxLTUtLjAwMy0xIDIuOTY3IDIgMi45NjV6bS0xMiA2LjU3bDUuMDA1LjAwMSAxLjAwMS0yLjkxLTEuMDAxLTMuMDIxLTQuOTk5LS4wMDMtMSAyLjk2NyAxLjk5NCAyLjk2NnptMTIgMGw1IC4wMDEgMS0yLjg4Ny0xLTMuMDQxLTUtLjAwMy0xIDIuOTY3IDIgMi45NjN6Ii8+PC9zdmc+';
+                              e.target.classList.add('image-error');
+                            }}
+                            loading="lazy"
+                          />
+                        ) : (
+                          <div className="no-image">No image available</div>
+                        )}
+                      </div>
+                      <div className="person-info">
+                        <p>Name: {match.missingPerson.fullName}</p>
+                        <p>Age: {match.missingPerson.age}</p>
+                        <p>Last Seen: {formatDate(match.missingPerson.lastSeenDate)}</p>
+                        <p>Location: {match.missingPerson.lastSeenLocation}</p>
+                      </div>
+                    </div>
                   </div>
                   <div className="match-details">
                     <h3>Found Person Details</h3>
-                    <p>Found Date: {formatDate(match.foundPerson.foundDate)}</p>
-                    <p>Location: {match.foundPerson.locationFound}</p>
-                    <p>Current Status: {match.foundPerson.currentStatus}</p>
+                    <div className="person-details-container">
+                      <div className="person-image">
+                        {match.foundPerson.image ? (
+                          <img 
+                            src={match.foundPerson.image} 
+                            alt="Found person" 
+                            onError={(e) => {
+                              e.target.onerror = null;
+                              e.target.src = 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgZmlsbC1ydWxlPSJldmVub2RkIiBjbGlwLXJ1bGU9ImV2ZW5vZGQiPjxwYXRoIGQ9Ik0yNCAxMmMwIDYuNjI3LTUuMzczIDEyLTEyIDEycy0xMi01LjM3My0xMi0xMiA1LjM3My0xMiAxMi0xMiAxMiA1LjM3MyAxMiAxMnptLTE4LjAwNS0xLjU2OGw1LjAwNS0uMDAxIDEuMDAxLTIuOTEtMS4wMDEtMy4wMjEtNC45OTktLjAwMy0xIDIuOTY3IDEuOTk0IDIuOTY4em0xMi4wMDQtLjAwMmw1LS4wMDEgMS0yLjg4Ny0xLTMuMDQxLTUtLjAwMy0xIDIuOTY3IDIgMi45NjV6bS0xMiA2LjU3bDUuMDA1LjAwMSAxLjAwMS0yLjkxLTEuMDAxLTMuMDIxLTQuOTk5LS4wMDMtMSAyLjk2NyAxLjk5NCAyLjk2NnptMTIgMGw1IC4wMDEgMS0yLjg4Ny0xLTMuMDQxLTUtLjAwMy0xIDIuOTY3IDIgMi45NjN6Ii8+PC9zdmc+';
+                              e.target.classList.add('image-error');
+                            }}
+                            loading="lazy"
+                          />
+                        ) : (
+                          <div className="no-image">No image available</div>
+                        )}
+                      </div>
+                      <div className="person-info">
+                        <p>Found Date: {formatDate(match.foundPerson.foundDate)}</p>
+                        <p>Location: {match.foundPerson.locationFound}</p>
+                        <p>Current Status: {match.foundPerson.currentStatus}</p>
+                      </div>
+                    </div>
                   </div>
                   <div className="match-confidence">
                     <p className="confidence-score">
@@ -148,24 +188,6 @@ export function MatchesPage() {
                     <p className="match-date">
                       Match found on: {formatDate(match.createdAt)}
                     </p>
-                  </div>
-                </div>
-                <div className="match-images">
-                  <div className="person-image">
-                    <h4>Missing Person</h4>
-                    {match.missingPerson.image ? (
-                      <img src={match.missingPerson.image} alt="Missing person" />
-                    ) : (
-                      <div className="no-image">No image available</div>
-                    )}
-                  </div>
-                  <div className="person-image">
-                    <h4>Found Person</h4>
-                    {match.foundPerson.image ? (
-                      <img src={match.foundPerson.image} alt="Found person" />
-                    ) : (
-                      <div className="no-image">No image available</div>
-                    )}
                   </div>
                 </div>
               </div>

@@ -226,12 +226,26 @@ app.get('/api/matches', (req, res) => {
       .sort((a, b) => b.similarity - a.similarity); // Sort by similarity score
     
     const paginatedMatches = matches.slice(start, start + pageSize)
-      .map(match => ({
-        ...match,
-        missingPerson: getFormData('missing-persons').find(p => p.id === match.missingPersonId),
-        foundPerson: getFormData('found-persons').find(p => p.id === match.foundPersonId),
-        similarityPercentage: Math.round(match.similarity * 100) // Convert to percentage
-      }));
+      .map(match => {
+        const missingPerson = getFormData('missing-persons').find(p => p.id === match.missingPersonId);
+        const foundPerson = getFormData('found-persons').find(p => p.id === match.foundPersonId);
+        
+        // Construct full URLs for images
+        const serverUrl = process.env.SERVER_URL || `http://localhost:${process.env.PORT || 3000}`;
+        
+        return {
+          ...match,
+          missingPerson: missingPerson ? {
+            ...missingPerson,
+            image: missingPerson.image ? `/uploads/missing-persons/${missingPerson.image}` : null
+          } : null,
+          foundPerson: foundPerson ? {
+            ...foundPerson,
+            image: foundPerson.image ? `/uploads/found-persons/${foundPerson.image}` : null
+          } : null,
+          similarityPercentage: Math.round(match.similarity * 100) // Convert to percentage
+        };
+      });
 
     res.json({
       matches: paginatedMatches,
