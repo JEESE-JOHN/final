@@ -24,16 +24,27 @@ if (!fs.existsSync(uploadsDir)) {
 // Configure multer for file uploads
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
-    const formType = req.body.formType || 'missing-persons';
-    const uploadPath = path.join(uploadsDir, formType);
+    console.log('Upload request body:', req.body);
+    console.log('Form data fields:', Object.keys(req.body));
+    
+    // Get folder from request body or default to found-persons for the upload endpoint
+    const folder = req.body.folder || (req.path === '/upload' ? 'found-persons' : 'missing-persons');
+    console.log('Selected folder:', folder);
+    
+    const uploadPath = path.join(uploadsDir, folder);
+    console.log('Upload path:', uploadPath);
+    
     if (!fs.existsSync(uploadPath)) {
+      console.log('Creating directory:', uploadPath);
       fs.mkdirSync(uploadPath, { recursive: true });
     }
+    
     cb(null, uploadPath);
   },
   filename: (req, file, cb) => {
     const timestamp = Date.now();
     const filename = `${timestamp}-${file.originalname}`;
+    console.log('Generated filename:', filename);
     cb(null, filename);
   }
 });
@@ -112,6 +123,90 @@ const getFormData = (folder) => {
     return JSON.parse(fs.readFileSync(filePath, 'utf8'));
   });
 };
+
+// Found persons submission endpoint
+app.post('/api/found-persons', (req, res) => {
+  try {
+    const formData = req.body;
+    formData.id = Date.now().toString();
+    formData.createdAt = new Date().toISOString();
+    
+    const savedData = saveFormData('found-persons', formData);
+    res.json(savedData);
+  } catch (error) {
+    console.error('Error saving found person report:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Missing persons submission endpoint
+app.post('/api/missing-persons', (req, res) => {
+  try {
+    const formData = req.body;
+    formData.id = Date.now().toString();
+    formData.createdAt = new Date().toISOString();
+    
+    const savedData = saveFormData('missing-persons', formData);
+    res.json(savedData);
+  } catch (error) {
+    console.error('Error saving missing person report:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Get found persons endpoint
+app.get('/api/found-persons', (req, res) => {
+  try {
+    const reports = getFormData('found-persons');
+    res.json(reports);
+  } catch (error) {
+    console.error('Error getting found person reports:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Get missing persons endpoint
+app.get('/api/missing-persons', (req, res) => {
+  try {
+    const reports = getFormData('missing-persons');
+    res.json(reports);
+  } catch (error) {
+    console.error('Error getting missing person reports:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// File upload endpoint
+app.post('/upload', (req, res, next) => {
+  console.log('Received upload request');
+  next();
+}, upload.single('image'), (req, res) => {
+  try {
+    console.log('Processing upload request');
+    console.log('Request body:', req.body);
+    console.log('File:', req.file);
+
+    if (!req.file) {
+      throw new Error('No file uploaded');
+    }
+
+    // Get the folder from the request or use default
+    const folder = req.body.folder || 'found-persons';
+    console.log('Using folder:', folder);
+    
+    // Construct the URL for the uploaded file
+    const fileUrl = `/uploads/${folder}/${req.file.filename}`;
+    console.log('Generated URL:', fileUrl);
+    
+    res.json({
+      url: fileUrl,
+      filename: req.file.filename
+    });
+  } catch (error) {
+    console.error('Upload error:', error);
+    res.status(400).json({ error: error.message });
+  }
+});
 
 // Get matches endpoint
 app.get('/api/matches', (req, res) => {
