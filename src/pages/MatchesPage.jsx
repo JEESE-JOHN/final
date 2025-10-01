@@ -24,25 +24,56 @@ export function MatchesPage() {
         setLoadingMore(true);
       }
 
-      const response = await fetch(`${API_URL}/api/matches?page=${currentPage}&pageSize=${MATCHES_PER_PAGE}`);
+      const response = await fetch(`${API_URL}/api/matches?page=${currentPage}&pageSize=${MATCHES_PER_PAGE}`, {
+        headers: {
+          'Accept': 'application/json'
+        }
+      });
       
       if (!response.ok) {
         throw new Error('Failed to fetch matches');
       }
 
       const data = await response.json();
-      // Add server URL to image paths
-      const matches = data.matches.map(match => ({
-        ...match,
-        missingPerson: {
-          ...match.missingPerson,
-          image: match.missingPerson.image ? `${API_URL}${match.missingPerson.image}` : null
-        },
-        foundPerson: {
-          ...match.foundPerson,
-          image: match.foundPerson.image ? `${API_URL}${match.foundPerson.image}` : null
-        }
-      }));
+      console.log('Raw API response:', data);
+
+      // Process matches and construct image URLs
+      const matches = data.matches.map(match => {
+        console.log('Processing match data:', match);
+        
+        // Handle missing person image
+        const missingPersonImage = match.missingPerson?.image 
+          ? (match.missingPerson.image.startsWith('http') 
+              ? new URL(match.missingPerson.image).pathname 
+              : match.missingPerson.image).startsWith('/') 
+            ? `${API_URL}${match.missingPerson.image}`
+            : `${API_URL}/${match.missingPerson.image}`
+          : null;
+        
+        // Handle found person image
+        const foundPersonImage = match.foundPerson?.image 
+          ? (match.foundPerson.image.startsWith('http')
+              ? new URL(match.foundPerson.image).pathname
+              : match.foundPerson.image).startsWith('/')
+            ? `${API_URL}${match.foundPerson.image}`
+            : `${API_URL}/${match.foundPerson.image}`
+          : null;
+
+        console.log('Missing person image:', missingPersonImage);
+        console.log('Found person image:', foundPersonImage);
+
+        return {
+          ...match,
+          missingPerson: match.missingPerson ? {
+            ...match.missingPerson,
+            image: missingPersonImage
+          } : null,
+          foundPerson: match.foundPerson ? {
+            ...match.foundPerson,
+            image: foundPersonImage
+          } : null
+        };
+      });
 
       const result = {
         matches,
@@ -132,10 +163,11 @@ export function MatchesPage() {
                     <h3>Missing Person Details</h3>
                     <div className="person-details-container">
                       <div className="person-image">
-                        {match.missingPerson.image ? (
+                        {console.log('Rendering image URL:', match.missingPerson?.image)}
+                        {match.missingPerson?.image ? (
                           <img 
-                            src={match.missingPerson.image} 
-                            alt="Missing person" 
+                            src={match.missingPerson.image}
+                            alt="Missing person"
                             onError={(e) => {
                               e.target.onerror = null;
                               e.target.src = 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgZmlsbC1ydWxlPSJldmVub2RkIiBjbGlwLXJ1bGU9ImV2ZW5vZGQiPjxwYXRoIGQ9Ik0yNCAxMmMwIDYuNjI3LTUuMzczIDEyLTEyIDEycy0xMi01LjM3My0xMi0xMiA1LjM3My0xMiAxMi0xMiAxMiA1LjM3MyAxMiAxMnptLTE4LjAwNS0xLjU2OGw1LjAwNS0uMDAxIDEuMDAxLTIuOTEtMS4wMDEtMy4wMjEtNC45OTktLjAwMy0xIDIuOTY3IDEuOTk0IDIuOTY4em0xMi4wMDQtLjAwMmw1LS4wMDEgMS0yLjg4Ny0xLTMuMDQxLTUtLjAwMy0xIDIuOTY3IDIgMi45NjV6bS0xMiA2LjU3bDUuMDA1LjAwMSAxLjAwMS0yLjkxLTEuMDAxLTMuMDIxLTQuOTk5LS4wMDMtMSAyLjk2NyAxLjk5NCAyLjk2NnptMTIgMGw1IC4wMDEgMS0yLjg4Ny0xLTMuMDQxLTUtLjAwMy0xIDIuOTY3IDIgMi45NjN6Ii8+PC9zdmc+';
@@ -159,10 +191,10 @@ export function MatchesPage() {
                     <h3>Found Person Details</h3>
                     <div className="person-details-container">
                       <div className="person-image">
-                        {match.foundPerson.image ? (
+                        {match.foundPerson?.image ? (
                           <img 
-                            src={match.foundPerson.image} 
-                            alt="Found person" 
+                            src={match.foundPerson.image}
+                            alt="Found person"
                             onError={(e) => {
                               e.target.onerror = null;
                               e.target.src = 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgZmlsbC1ydWxlPSJldmVub2RkIiBjbGlwLXJ1bGU9ImV2ZW5vZGQiPjxwYXRoIGQ9Ik0yNCAxMmMwIDYuNjI3LTUuMzczIDEyLTEyIDEycy0xMi01LjM3My0xMi0xMiA1LjM3My0xMiAxMi0xMiAxMiA1LjM3MyAxMiAxMnptLTE4LjAwNS0xLjU2OGw1LjAwNS0uMDAxIDEuMDAxLTIuOTEtMS4wMDEtMy4wMjEtNC45OTktLjAwMy0xIDIuOTY3IDEuOTk0IDIuOTY4em0xMi4wMDQtLjAwMmw1LS4wMDEgMS0yLjg4Ny0xLTMuMDQxLTUtLjAwMy0xIDIuOTY3IDIgMi45NjV6bS0xMiA2LjU3bDUuMDA1LjAwMSAxLjAwMS0yLjkxLTEuMDAxLTMuMDIxLTQuOTk5LS4wMDMtMSAyLjk2NyAxLjk5NCAyLjk2NnptMTIgMGw1IC4wMDEgMS0yLjg4Ny0xLTMuMDQxLTUtLjAwMy0xIDIuOTY3IDIgMi45NjN6Ii8+PC9zdmc+';
