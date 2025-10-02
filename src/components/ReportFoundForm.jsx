@@ -135,18 +135,6 @@ export function ReportFoundForm() {
           ></textarea>
         </div>
         <div className="form-group">
-          <label htmlFor="currentStatus">Current Status</label>
-          <input
-            type="text"
-            id="currentStatus"
-            name="currentStatus"
-            value={formData.currentStatus}
-            onChange={handleChange}
-            required
-            placeholder="Enter current status/situation"
-          />
-        </div>
-        <div className="form-group">
           <label htmlFor="currentLocation">Current Location</label>
           <input
             type="text"
