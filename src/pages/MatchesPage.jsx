@@ -1,4 +1,5 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { io } from 'socket.io-client';
 import '../styles/loading.css';
 import '../styles/MatchesPage.css';
 
@@ -15,6 +16,8 @@ export function MatchesPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const [total, setTotal] = useState(0);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [notification, setNotification] = useState(null);
+  const socketRef = useRef(null);
 
   const loadMatches = useCallback(async (isInitial = false) => {
     try {
@@ -37,45 +40,53 @@ export function MatchesPage() {
       const data = await response.json();
       console.log('Raw API response:', data);
 
-      // Process matches and construct image URLs
-      const matches = data.matches.map(match => {
-        console.log('Processing match data:', match);
-        
-        // Handle missing person image
-        const missingPersonImage = match.missingPerson?.image 
-          ? (match.missingPerson.image.startsWith('http') 
-              ? new URL(match.missingPerson.image).pathname 
-              : match.missingPerson.image).startsWith('/') 
-            ? `${API_URL}${match.missingPerson.image}`
-            : `${API_URL}/${match.missingPerson.image}`
-          : null;
-        
-        // Handle found person image
-        const foundPersonImage = match.foundPerson?.image 
-          ? (match.foundPerson.image.startsWith('http')
-              ? new URL(match.foundPerson.image).pathname
-              : match.foundPerson.image).startsWith('/')
-            ? `${API_URL}${match.foundPerson.image}`
-            : `${API_URL}/${match.foundPerson.image}`
-          : null;
+      // Process matches to add API_URL to image paths
+      const matches = data.matches
+        .filter(match => match && match.missingImage && match.foundImage)
+        .map(match => {
+          console.log('Processing match data:', match);
+          
+          // Ensure image paths are properly formatted with API_URL
+          const processImageUrl = (imageUrl) => {
+            if (!imageUrl) return null;
+            return imageUrl.startsWith('/') ? `${API_URL}${imageUrl}` : `${API_URL}/${imageUrl}`;
+          };
 
-        console.log('Missing person image:', missingPersonImage);
-        console.log('Found person image:', foundPersonImage);
-
-        return {
-          ...match,
-          missingPerson: match.missingPerson ? {
+          // Process missing person data if it exists
+          const missingPerson = match.missingPerson ? {
             ...match.missingPerson,
-            image: missingPersonImage
-          } : null,
-          foundPerson: match.foundPerson ? {
-            ...match.foundPerson,
-            image: foundPersonImage
-          } : null
-        };
-      });
+            image: processImageUrl(`/uploads/missing-persons/${match.missingImage}`),
+            matchImage: processImageUrl(`/uploads/missing-persons/${match.missingImage}`)
+          } : {
+            id: match.missingPersonId,
+            fullName: 'Unknown',
+            age: 'Unknown',
+            lastSeenDate: match.createdAt,
+            lastSeenLocation: 'Unknown',
+            image: processImageUrl(`/uploads/missing-persons/${match.missingImage}`),
+            matchImage: processImageUrl(`/uploads/missing-persons/${match.missingImage}`)
+          };
 
-      const result = {
+          // Process found person data if it exists
+          const foundPerson = match.foundPerson ? {
+            ...match.foundPerson,
+            image: processImageUrl(`/uploads/found-persons/${match.foundImage}`),
+            matchImage: processImageUrl(`/uploads/found-persons/${match.foundImage}`)
+          } : {
+            id: match.foundPersonId,
+            foundDate: match.createdAt,
+            locationFound: 'Unknown',
+            currentStatus: 'Unknown',
+            image: processImageUrl(`/uploads/found-persons/${match.foundImage}`),
+            matchImage: processImageUrl(`/uploads/found-persons/${match.foundImage}`)
+          };
+
+          return {
+            ...match,
+            missingPerson,
+            foundPerson
+          };
+        });      const result = {
         matches,
         total: data.total,
         hasMore: data.hasMore
@@ -83,6 +94,7 @@ export function MatchesPage() {
 
       if (isInitial) {
         setMatches(result.matches);
+        setCurrentPage(1); // Reset page for fresh load
       } else {
         setMatches(prev => [...prev, ...result.matches]);
       }
@@ -101,10 +113,78 @@ export function MatchesPage() {
     }
   }, [currentPage]);
 
+  // Function to refresh matches and reset pagination
+  const refreshMatches = useCallback(async () => {
+    console.log('[MatchesPage] Refreshing matches due to real-time update');
+    setCurrentPage(1);
+    await loadMatches(true);
+  }, [loadMatches]);
+
+  // Show notification for new matches or form submissions
+  const showNotification = useCallback((message, type = 'info') => {
+    setNotification({ message, type });
+    setTimeout(() => setNotification(null), 5000); // Auto-hide after 5 seconds
+  }, []);
+
   const loadMore = useCallback(() => {
     if (!hasMore || loadingMore) return;
     setCurrentPage(prev => prev + 1);
   }, [hasMore, loadingMore]);
+
+  // WebSocket connection and real-time updates
+  useEffect(() => {
+    console.log('[MatchesPage] Setting up WebSocket connection');
+    
+    // Connect to WebSocket server
+    socketRef.current = io(API_URL, {
+      transports: ['websocket', 'polling']
+    });
+
+    socketRef.current.on('connect', () => {
+      console.log('[MatchesPage] WebSocket connected');
+    });
+
+    socketRef.current.on('disconnect', () => {
+      console.log('[MatchesPage] WebSocket disconnected');
+    });
+
+    socketRef.current.on('matchUpdate', (update) => {
+      console.log('[MatchesPage] Received match update:', update);
+      
+      switch (update.type) {
+        case 'newMatch':
+          showNotification(`🎉 New match found! A ${update.data.similarity * 100}% match has been detected.`, 'success');
+          refreshMatches();
+          break;
+          
+        case 'formSubmitted':
+          const personType = update.data.type === 'missing-person' ? 'missing person' : 'found person';
+          if (update.data.matchesFound > 0) {
+            showNotification(`✅ New ${personType} report submitted with ${update.data.matchesFound} potential match(es) found!`, 'success');
+          } else {
+            showNotification(`📝 New ${personType} report submitted. Checking for matches...`, 'info');
+          }
+          // Refresh matches even if no immediate matches, as the system might find them shortly
+          setTimeout(() => refreshMatches(), 2000);
+          break;
+          
+        default:
+          console.log('[MatchesPage] Unknown update type:', update.type);
+      }
+    });
+
+    socketRef.current.on('connect_error', (error) => {
+      console.error('[MatchesPage] WebSocket connection error:', error);
+    });
+
+    // Cleanup function
+    return () => {
+      if (socketRef.current) {
+        console.log('[MatchesPage] Cleaning up WebSocket connection');
+        socketRef.current.disconnect();
+      }
+    };
+  }, [refreshMatches, showNotification]);
 
   useEffect(() => {
     loadMatches(true);
@@ -125,7 +205,8 @@ export function MatchesPage() {
   };
 
   const formatSimilarity = (similarity) => {
-    return similarity + '%';
+    // Convert the similarity score (0-1) to a percentage
+    return Math.round(similarity * 100) + '%';
   };
 
   if (initialLoading) {
@@ -145,6 +226,19 @@ export function MatchesPage() {
 
   return (
     <div className="matches-section">
+      {notification && (
+        <div className={`notification ${notification.type}`}>
+          <span>{notification.message}</span>
+          <button 
+            className="notification-close"
+            onClick={() => setNotification(null)}
+            aria-label="Close notification"
+          >
+            ×
+          </button>
+        </div>
+      )}
+      
       <h2>Potential Matches</h2>
       {total > 0 && (
         <div className="matches-summary">
@@ -180,10 +274,10 @@ export function MatchesPage() {
                         )}
                       </div>
                       <div className="person-info">
-                        <p>Name: {match.missingPerson.fullName}</p>
-                        <p>Age: {match.missingPerson.age}</p>
-                        <p>Last Seen: {formatDate(match.missingPerson.lastSeenDate)}</p>
-                        <p>Location: {match.missingPerson.lastSeenLocation}</p>
+                        <p>Name: {match.missingPerson?.fullName || 'Unknown'}</p>
+                        <p>Age: {match.missingPerson?.age || 'Unknown'}</p>
+                        <p>Last Seen: {match.missingPerson?.lastSeenDate ? formatDate(match.missingPerson.lastSeenDate) : 'Unknown'}</p>
+                        <p>Location: {match.missingPerson?.lastSeenLocation || 'Unknown'}</p>
                       </div>
                     </div>
                   </div>
@@ -207,9 +301,9 @@ export function MatchesPage() {
                         )}
                       </div>
                       <div className="person-info">
-                        <p>Found Date: {formatDate(match.foundPerson.foundDate)}</p>
-                        <p>Location: {match.foundPerson.locationFound}</p>
-                        <p>Current Status: {match.foundPerson.currentStatus}</p>
+                        <p>Found Date: {match.foundPerson?.foundDate ? formatDate(match.foundPerson.foundDate) : 'Unknown'}</p>
+                        <p>Location: {match.foundPerson?.locationFound || 'Unknown'}</p>
+                        <p>Current Status: {match.foundPerson?.currentStatus || 'Unknown'}</p>
                       </div>
                     </div>
                   </div>
