@@ -429,11 +429,58 @@ async function createMatchRecord(similarity, missingPersonId, foundPersonId, mis
   try {
     const matchId = `${missingPersonId}-${foundPersonId}`;
     
-    // Read person details from their respective JSON files
-    const missingPersonDetails = await readPersonDetails('missing-persons', missingPersonId);
-    const foundPersonDetails = await readPersonDetails('found-persons', foundPersonId);
+    // Find the actual person details by looking up the image filenames
+    const missingImageFilename = path.basename(missingImagePath);
+    const foundImageFilename = path.basename(foundImagePath);
+    
+    console.log('[Match] Looking for person details:', {
+      missingImageFilename,
+      foundImageFilename,
+      missingPersonId,
+      foundPersonId
+    });
+    
+    // Find missing person details by image filename
+    const missingPersonsPath = path.join(__dirname, 'uploads', 'missing-persons');
+    const missingPersonFiles = fs.readdirSync(missingPersonsPath).filter(f => f.endsWith('.json'));
+    let missingPersonDetails = null;
+    
+    for (const file of missingPersonFiles) {
+      try {
+        const personData = JSON.parse(fs.readFileSync(path.join(missingPersonsPath, file), 'utf8'));
+        if (personData.image && personData.image.includes(missingImageFilename)) {
+          missingPersonDetails = personData;
+          console.log('[Match] Found missing person details in:', file);
+          break;
+        }
+      } catch (error) {
+        console.error('[Match] Error reading missing person file:', file, error.message);
+      }
+    }
+    
+    // Find found person details by image filename
+    const foundPersonsPath = path.join(__dirname, 'uploads', 'found-persons');
+    const foundPersonFiles = fs.readdirSync(foundPersonsPath).filter(f => f.endsWith('.json'));
+    let foundPersonDetails = null;
+    
+    for (const file of foundPersonFiles) {
+      try {
+        const personData = JSON.parse(fs.readFileSync(path.join(foundPersonsPath, file), 'utf8'));
+        if (personData.image && personData.image.includes(foundImageFilename)) {
+          foundPersonDetails = personData;
+          console.log('[Match] Found found person details in:', file);
+          break;
+        }
+      } catch (error) {
+        console.error('[Match] Error reading found person file:', file, error.message);
+      }
+    }
     
     if (!missingPersonDetails || !foundPersonDetails) {
+      console.error('[Match] Could not find person details:', {
+        missingFound: !!missingPersonDetails,
+        foundFound: !!foundPersonDetails
+      });
       throw new Error('Could not read person details for match creation');
     }
 
@@ -443,16 +490,16 @@ async function createMatchRecord(similarity, missingPersonId, foundPersonId, mis
       copyImageToMatches(foundImagePath, matchId, 'found')
     ]);
 
-    // Create comprehensive match data
+    // Create comprehensive match data using the actual person IDs from the data
     const matchData = {
-      id: matchId,
-      missingPersonId,
-      foundPersonId,
+      id: `${missingPersonDetails.id}-${foundPersonDetails.id}`,
+      missingPersonId: missingPersonDetails.id,
+      foundPersonId: foundPersonDetails.id,
       similarity,
       status: 'pending',
       createdAt: new Date().toISOString(),
-      missingImage: matchMissingImage,
-      foundImage: matchFoundImage,
+      missingImage: path.basename(missingImagePath),
+      foundImage: path.basename(foundImagePath),
       missingPerson: {
         ...missingPersonDetails,
         image: `/uploads/missing-persons/${path.basename(missingImagePath)}`
@@ -463,11 +510,11 @@ async function createMatchRecord(similarity, missingPersonId, foundPersonId, mis
       }
     };
     
-    // Save match record
-    const matchFilePath = path.join(__dirname, 'uploads', 'matches', `${matchId}.json`);
+    // Save match record with the correct match ID
+    const matchFilePath = path.join(__dirname, 'uploads', 'matches', `${matchData.id}.json`);
     fs.writeFileSync(matchFilePath, JSON.stringify(matchData, null, 2));
     
-    console.log('[Match] Match record created successfully:', matchId);
+    console.log('[Match] Match record created successfully:', matchData.id);
     
     // Broadcast the new match to all connected clients
     broadcastMatchUpdate('newMatch', matchData);
@@ -509,20 +556,40 @@ app.post('/api/found-persons', async (req, res) => {
 
     // Trigger matching process if an image is associated
     if (formData.image) {
-      const imagePath = path.join(__dirname, 'uploads', 'found-persons', formData.image.split('/').pop());
-      console.log('[AutoMatch] Processing matches for new found person:', imagePath);
-      try {
-        const matches = await processImageMatching(imagePath, 'found-persons');
-        console.log('[AutoMatch] Found matches:', matches);
-        
-        // Broadcast notification of new form submission and potential matches
+      // Extract filename from the image path properly
+      const imageFilename = formData.image.includes('/') ? formData.image.split('/').pop() : formData.image;
+      const imagePath = path.join(__dirname, 'uploads', 'found-persons', imageFilename);
+      
+      console.log('[AutoMatch] Processing matches for new found person:', {
+        originalImagePath: formData.image,
+        extractedFilename: imageFilename,
+        fullImagePath: imagePath,
+        exists: fs.existsSync(imagePath)
+      });
+      
+      // Only process if the image file actually exists
+      if (fs.existsSync(imagePath)) {
+        try {
+          const matches = await processImageMatching(imagePath, 'found-persons');
+          console.log('[AutoMatch] Found matches:', matches);
+          
+          // Broadcast notification of new form submission and potential matches
+          broadcastMatchUpdate('formSubmitted', {
+            type: 'found-person',
+            person: savedData,
+            matchesFound: matches.length
+          });
+        } catch (matchError) {
+          console.error('[AutoMatch] Error processing matches:', matchError);
+        }
+      } else {
+        console.log('[AutoMatch] Image file does not exist, skipping automatic matching');
+        // Still broadcast form submission even without image
         broadcastMatchUpdate('formSubmitted', {
           type: 'found-person',
           person: savedData,
-          matchesFound: matches.length
+          matchesFound: 0
         });
-      } catch (matchError) {
-        console.error('[AutoMatch] Error processing matches:', matchError);
       }
     } else {
       // Still broadcast form submission even without image
@@ -553,20 +620,40 @@ app.post('/api/missing-persons', async (req, res) => {
 
     // Trigger matching process if an image is associated
     if (formData.image) {
-      const imagePath = path.join(__dirname, 'uploads', 'missing-persons', formData.image.split('/').pop());
-      console.log('[AutoMatch] Processing matches for new missing person:', imagePath);
-      try {
-        const matches = await processImageMatching(imagePath, 'missing-persons');
-        console.log('[AutoMatch] Found matches:', matches);
-        
-        // Broadcast notification of new form submission and potential matches
+      // Extract filename from the image path properly
+      const imageFilename = formData.image.includes('/') ? formData.image.split('/').pop() : formData.image;
+      const imagePath = path.join(__dirname, 'uploads', 'missing-persons', imageFilename);
+      
+      console.log('[AutoMatch] Processing matches for new missing person:', {
+        originalImagePath: formData.image,
+        extractedFilename: imageFilename,
+        fullImagePath: imagePath,
+        exists: fs.existsSync(imagePath)
+      });
+      
+      // Only process if the image file actually exists
+      if (fs.existsSync(imagePath)) {
+        try {
+          const matches = await processImageMatching(imagePath, 'missing-persons');
+          console.log('[AutoMatch] Found matches:', matches);
+          
+          // Broadcast notification of new form submission and potential matches
+          broadcastMatchUpdate('formSubmitted', {
+            type: 'missing-person',
+            person: savedData,
+            matchesFound: matches.length
+          });
+        } catch (matchError) {
+          console.error('[AutoMatch] Error processing matches:', matchError);
+        }
+      } else {
+        console.log('[AutoMatch] Image file does not exist, skipping automatic matching');
+        // Still broadcast form submission even without image
         broadcastMatchUpdate('formSubmitted', {
           type: 'missing-person',
           person: savedData,
-          matchesFound: matches.length
+          matchesFound: 0
         });
-      } catch (matchError) {
-        console.error('[AutoMatch] Error processing matches:', matchError);
       }
     } else {
       // Still broadcast form submission even without image
