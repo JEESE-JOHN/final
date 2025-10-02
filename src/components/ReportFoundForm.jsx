@@ -50,16 +50,30 @@ export function ReportFoundForm() {
     try {
       let imageUrl = null
       if (formData.image) {
-        imageUrl = await api.uploadImage(formData.image, 'found-persons')
+        console.log('Starting found person image upload...');
+        console.log('Image file:', formData.image);
+        try {
+          imageUrl = await api.uploadImage(formData.image, 'found-persons');
+          console.log('Upload successful, received URL:', imageUrl);
+        } catch (uploadError) {
+          console.error('Image upload failed:', uploadError);
+          setError('Failed to upload image: ' + uploadError.message);
+          setLoading(false);
+          return;
+        }
       }
 
       const dataToSubmit = {
-        ...formData,
+        locationFound: formData.locationFound,
+        description: formData.description,
+        currentStatus: formData.currentStatus,
+        foundDate: formData.foundDate,
+        currentLocation: formData.currentLocation,
+        additionalInfo: formData.additionalInfo,
         image: imageUrl,
         userId: user.uid,
         reportedAt: new Date().toISOString()
       }
-      delete dataToSubmit.imageFile
 
       await api.submitFoundPersonReport(dataToSubmit)
       setSuccess(true)

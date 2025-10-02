@@ -3,7 +3,7 @@ const cors = require('cors');
 const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
-const { compareImages } = require('./utils/imageProcessing');
+const { compareImages, compareFaces } = require('./utils/imageProcessing');
 
 const app = express();
 
@@ -20,36 +20,6 @@ if (!fs.existsSync(uploadsDir)) {
     fs.mkdirSync(dirPath, { recursive: true });
   }
 });
-
-// Configure multer for file uploads
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    console.log('Upload request body:', req.body);
-    console.log('Form data fields:', Object.keys(req.body));
-    
-    // Get folder from request body or default to found-persons for the upload endpoint
-    const folder = req.body.folder || (req.path === '/upload' ? 'found-persons' : 'missing-persons');
-    console.log('Selected folder:', folder);
-    
-    const uploadPath = path.join(uploadsDir, folder);
-    console.log('Upload path:', uploadPath);
-    
-    if (!fs.existsSync(uploadPath)) {
-      console.log('Creating directory:', uploadPath);
-      fs.mkdirSync(uploadPath, { recursive: true });
-    }
-    
-    cb(null, uploadPath);
-  },
-  filename: (req, file, cb) => {
-    const timestamp = Date.now();
-    const filename = `${timestamp}-${file.originalname}`;
-    console.log('Generated filename:', filename);
-    cb(null, filename);
-  }
-});
-
-const upload = multer({ storage });
 
 // Configure CORS
 const corsOptions = {
@@ -68,13 +38,58 @@ const corsOptions = {
   maxAge: 3600
 };
 
+// Apply middleware
 app.use(cors(corsOptions));
 app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
 
-// Serve uploaded files from all directories with proper MIME types
-const serveOptions = {
+// Configure multer for file uploads
+const upload = multer({
+  storage: multer.diskStorage({
+    destination: (req, file, cb) => {
+      try {
+        // Get folder from request body
+        const folder = req.body.folder;
+        console.log('[Upload] Request body:', req.body);
+        console.log('[Upload] Requested folder:', folder);
+
+        if (!folder || !['missing-persons', 'found-persons'].includes(folder)) {
+          console.error('[Upload] Invalid folder:', folder);
+          return cb(new Error('Invalid folder specified'));
+        }
+
+        const uploadPath = path.join(__dirname, 'uploads', folder);
+        console.log('[Upload] Using path:', uploadPath);
+
+        if (!fs.existsSync(uploadPath)) {
+          fs.mkdirSync(uploadPath, { recursive: true });
+        }
+
+        cb(null, uploadPath);
+      } catch (error) {
+        console.error('[Upload] Error:', error);
+        cb(error);
+      }
+    },
+    filename: (req, file, cb) => {
+      const timestamp = Date.now();
+      const filename = `${timestamp}-${file.originalname}`;
+      console.log('[Upload] Generated filename:', filename);
+      cb(null, filename);
+    }
+  }),
+  fileFilter: (req, file, cb) => {
+    if (file.mimetype.startsWith('image/')) {
+      cb(null, true);
+    } else {
+      cb(new Error('Only image files are allowed'));
+    }
+  }
+});
+
+// Serve uploaded files
+app.use('/uploads', express.static(path.join(__dirname, 'uploads'), {
   setHeaders: (res, path) => {
-    // Set proper content type headers based on file extension
     if (path.endsWith('.jpg') || path.endsWith('.jpeg')) {
       res.set('Content-Type', 'image/jpeg');
     } else if (path.endsWith('.png')) {
@@ -82,28 +97,12 @@ const serveOptions = {
     } else if (path.endsWith('.webp')) {
       res.set('Content-Type', 'image/webp');
     }
-    // Add cache control headers
     res.set('Cache-Control', 'public, max-age=31536000');
     res.set('Accept-Ranges', 'bytes');
   }
-};
+}));
 
-app.use('/uploads', express.static(path.join(__dirname, 'uploads'), serveOptions));
-app.use('/uploads/found-persons', express.static(path.join(__dirname, 'uploads', 'found-persons'), serveOptions));
-app.use('/uploads/missing-persons', express.static(path.join(__dirname, 'uploads', 'missing-persons'), serveOptions));
-
-// Additional middleware to log image requests for debugging
-app.use((req, res, next) => {
-  if (req.path.startsWith('/uploads/') && req.method === 'GET') {
-    console.log('Image request:', req.path);
-    const fullPath = path.join(__dirname, req.path);
-    console.log('Looking for file at:', fullPath);
-    console.log('File exists:', fs.existsSync(fullPath));
-  }
-  next();
-});
-
-// Utility functions for file operations
+// Utility functions
 const saveFormData = (folder, data) => {
   const fileName = `${data.id}.json`;
   const filePath = path.join(__dirname, 'uploads', folder, fileName);
@@ -124,28 +123,127 @@ const getFormData = (folder) => {
   });
 };
 
-// Found persons submission endpoint
+// File upload endpoint
+app.post('/upload', (req, res) => {
+  console.log('[Upload] Received upload request');
+  console.log('[Upload] Content-Type:', req.headers['content-type']);
+
+  upload.single('image')(req, res, async (err) => {
+    if (err) {
+      console.error('[Upload] Error:', err);
+      return res.status(400).json({
+        error: err.message,
+        code: 'UPLOAD_ERROR',
+        details: {
+          type: err.name,
+          field: err.field
+        }
+      });
+    }
+
+    if (!req.file) {
+      return res.status(400).json({
+        error: 'No file uploaded',
+        code: 'NO_FILE'
+      });
+    }
+
+    try {
+      const folder = req.body.folder;
+      if (!folder || !['missing-persons', 'found-persons'].includes(folder)) {
+        throw new Error('Invalid folder specified');
+      }
+
+      const fileUrl = `/uploads/${folder}/${req.file.filename}`;
+      console.log('[Upload] File saved successfully:', fileUrl);
+
+      // Process face matching
+      const matches = await processImageMatching(req.file.path, folder);
+
+      res.json({
+        url: fileUrl,
+        filename: req.file.filename,
+        matches: matches
+      });
+    } catch (error) {
+      console.error('[Upload] Error processing upload:', error);
+      res.status(500).json({
+        error: error.message,
+        code: 'PROCESSING_ERROR'
+      });
+    }
+  });
+});
+
+// Helper function to process face matching
+async function processImageMatching(uploadedImagePath, formType) {
+  try {
+    const compareFolder = formType === 'found-persons' ? 'missing-persons' : 'found-persons';
+    const comparePath = path.join(__dirname, 'uploads', compareFolder);
+    
+    const files = fs.readdirSync(comparePath)
+      .filter(file => file.endsWith('.jpeg') || file.endsWith('.jpg') || file.endsWith('.png'));
+    
+    const matches = [];
+    
+    for (const file of files) {
+      const compareImagePath = path.join(comparePath, file);
+      const similarity = await compareFaces(uploadedImagePath, compareImagePath);
+      
+      if (similarity > 0.6) {
+        const matchId = Date.now().toString();
+        const matchData = {
+          id: matchId,
+          similarity,
+          status: 'pending',
+          createdAt: new Date().toISOString(),
+          missingPersonId: formType === 'found-persons' ? 
+            path.basename(file, path.extname(file)).split('-')[0] :
+            path.basename(uploadedImagePath, path.extname(uploadedImagePath)).split('-')[0],
+          foundPersonId: formType === 'found-persons' ? 
+            path.basename(uploadedImagePath, path.extname(uploadedImagePath)).split('-')[0] :
+            path.basename(file, path.extname(file)).split('-')[0]
+        };
+        
+        const matchFilePath = path.join(__dirname, 'uploads', 'matches', `${matchId}.json`);
+        fs.writeFileSync(matchFilePath, JSON.stringify(matchData, null, 2));
+        
+        matches.push(matchData);
+      }
+    }
+    
+    return matches;
+  } catch (error) {
+    console.error('Error processing image matching:', error);
+    return [];
+  }
+}
+
+// API endpoints
 app.post('/api/found-persons', (req, res) => {
   try {
+    console.log('Received found person report:', req.body);
     const formData = req.body;
     formData.id = Date.now().toString();
     formData.createdAt = new Date().toISOString();
-    
     const savedData = saveFormData('found-persons', formData);
+    console.log('Saved found person report:', savedData);
     res.json(savedData);
   } catch (error) {
     console.error('Error saving found person report:', error);
-    res.status(500).json({ error: error.message });
+    res.status(500).json({
+      error: 'Failed to save report',
+      details: error.message,
+      code: 'SAVE_ERROR'
+    });
   }
 });
 
-// Missing persons submission endpoint
 app.post('/api/missing-persons', (req, res) => {
   try {
     const formData = req.body;
     formData.id = Date.now().toString();
     formData.createdAt = new Date().toISOString();
-    
     const savedData = saveFormData('missing-persons', formData);
     res.json(savedData);
   } catch (error) {
@@ -154,7 +252,6 @@ app.post('/api/missing-persons', (req, res) => {
   }
 });
 
-// Get found persons endpoint
 app.get('/api/found-persons', (req, res) => {
   try {
     const reports = getFormData('found-persons');
@@ -165,7 +262,6 @@ app.get('/api/found-persons', (req, res) => {
   }
 });
 
-// Get missing persons endpoint
 app.get('/api/missing-persons', (req, res) => {
   try {
     const reports = getFormData('missing-persons');
@@ -176,39 +272,6 @@ app.get('/api/missing-persons', (req, res) => {
   }
 });
 
-// File upload endpoint
-app.post('/upload', (req, res, next) => {
-  console.log('Received upload request');
-  next();
-}, upload.single('image'), (req, res) => {
-  try {
-    console.log('Processing upload request');
-    console.log('Request body:', req.body);
-    console.log('File:', req.file);
-
-    if (!req.file) {
-      throw new Error('No file uploaded');
-    }
-
-    // Get the folder from the request or use default
-    const folder = req.body.folder || 'found-persons';
-    console.log('Using folder:', folder);
-    
-    // Construct the URL for the uploaded file
-    const fileUrl = `/uploads/${folder}/${req.file.filename}`;
-    console.log('Generated URL:', fileUrl);
-    
-    res.json({
-      url: fileUrl,
-      filename: req.file.filename
-    });
-  } catch (error) {
-    console.error('Upload error:', error);
-    res.status(400).json({ error: error.message });
-  }
-});
-
-// Get matches endpoint
 app.get('/api/matches', (req, res) => {
   try {
     const page = parseInt(req.query.page) || 1;
@@ -219,79 +282,20 @@ app.get('/api/matches', (req, res) => {
       .filter(match => match.status === 'pending')
       .sort((a, b) => b.similarity - a.similarity);
     
-    console.log('All matches:', matches);
-    
     const paginatedMatches = matches.slice(start, start + pageSize)
       .map(match => {
-        console.log('Processing match:', match);
         const missingPerson = getFormData('missing-persons').find(p => p.id === match.missingPersonId);
-        console.log('Found missing person:', missingPerson);
         const foundPerson = getFormData('found-persons').find(p => p.id === match.foundPersonId);
-        console.log('Found found person:', foundPerson);
-        
-        // Function to get correct image path
-        const getImagePath = (imageUrl, type) => {
-          if (!imageUrl) return null;
-
-          try {
-            // Extract the filename
-            let filename;
-            if (imageUrl.startsWith('http')) {
-              // Get everything after /uploads/ in the URL
-              const match = imageUrl.match(/\/uploads\/([^?]+)/);
-              if (match) {
-                filename = match[1].split('/').pop();
-              } else {
-                filename = imageUrl.split('/').pop();
-              }
-            } else {
-              filename = imageUrl.split('/').pop();
-            }
-
-            // Look for the file in various locations
-            const locations = [
-              // Type-specific directory
-              { dir: type, path: path.join(__dirname, 'uploads', type, filename) },
-              // Root uploads directory
-              { dir: '', path: path.join(__dirname, 'uploads', filename) }
-            ];
-
-            for (const location of locations) {
-              if (fs.existsSync(location.path)) {
-                console.log(`Found image at: ${location.path}`);
-                return location.dir ? `/uploads/${location.dir}/${filename}` : `/uploads/${filename}`;
-              }
-            }
-
-            // If not found, list available files and look for similar names
-            const typeDir = path.join(__dirname, 'uploads', type);
-            if (fs.existsSync(typeDir)) {
-              const files = fs.readdirSync(typeDir);
-              console.log(`Available files in ${type}:`, files);
-              
-              // Look for files with similar names
-              const similarFile = files.find(f => f.includes(filename.split('-').pop()));
-              if (similarFile) {
-                console.log(`Found similar file: ${similarFile}`);
-                return `/uploads/${type}/${similarFile}`;
-              }
-            }
-          } catch (err) {
-            console.error('Error processing image path:', err, 'for URL:', imageUrl);
-          }
-          
-          return null;
-        };
         
         return {
           ...match,
           missingPerson: missingPerson ? {
             ...missingPerson,
-            image: getImagePath(missingPerson.image, 'missing-persons')
+            image: `/uploads/missing-persons/${missingPerson.image}`
           } : null,
           foundPerson: foundPerson ? {
             ...foundPerson,
-            image: getImagePath(foundPerson.image, 'found-persons')
+            image: `/uploads/found-persons/${foundPerson.image}`
           } : null,
           similarityPercentage: Math.round(match.similarity * 100)
         };
@@ -307,6 +311,12 @@ app.get('/api/matches', (req, res) => {
     console.error('Error getting matches:', error);
     res.status(500).json({ error: error.message });
   }
+});
+
+// Error handler middleware
+app.use((err, req, res, next) => {
+  console.error('Global error handler:', err);
+  res.status(500).json({ error: err.message || 'Internal server error' });
 });
 
 const PORT = process.env.PORT || 3000;
